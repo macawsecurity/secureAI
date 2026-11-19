@@ -43,7 +43,7 @@ MACAW deploys cryptographically-secured policy enforcement points at the edge us
 
 ```python
 # Install
-# pip install macaw-adapters[openai]
+# pip install "macaw-adapters[openai]"
 
 from macaw_adapters.openai import SecureOpenAI
 
@@ -149,14 +149,30 @@ Login-strength gating. A tool runs only if the human logged in with a phishing-r
 
 **Progression**: Start with 1a for the pure concept (run it twice — passkey vs password). Use 1b to see it composed as a precondition to a human approval (builds on `attestations/`).
 
+### Custom Verifiers (`custom-verifiers/`)
+
+A policy names the checks that run on a tool's calls: a verifier that refuses a request carrying a credential, a processor that masks credentials in the result, an extractor that counts credentials for the policy to judge, and a verifier you write that reads what an earlier tool call recorded. Needs a one-time workspace setup; see the folder's README.
+
+| Example | Description |
+|---------|-------------|
+| `1a_scanner_and_scrubber.py` | A clean call comes back with its token `[REDACTED]`; a call carrying an AWS key is refused before the tool runs |
+| `1b_extractor_threshold_alice.py` | Requester: 0 credentials allowed, 2 refused, 1 blocks for a manager's review |
+| `1b_extractor_threshold_bob.py` | Approver: manager approves/denies the pending review |
+| `2a_lookup_before_modify.py` | A modify is allowed only for a reservation the same caller looked up, and not for basic economy; a second caller cannot use the first caller's lookup |
+
+**Progression**: Start with 1a for verifiers and processors. Use 1b for an extractor, where the policy rather than the function decides the outcome (builds on `attestations/`). Use 2a to write your own verifier over a value a tool recorded.
+
 ## Running the Examples
 
 ### Prerequisites
 
 1. **Install the adapters**:
    ```bash
-   pip install macaw-adapters[all]
-   # Or specific: pip install macaw-adapters[openai,anthropic,langchain,mcp]
+   pip install "macaw-adapters[all]"
+   ```
+   Or only what these examples use:
+   ```bash
+   pip install "macaw-adapters[openai,claude,langchain,mcp]"
    ```
 
 2. **Set API keys** (for LLM examples):
@@ -184,6 +200,12 @@ python mcp/1a_simple_invocation.py
 # LangChain multi-agent
 python langchain/langchain_1c_orchestration.py
 ```
+
+These are short scripts: their clients stop when the script exits. In code
+that keeps running, use `with MACAWClient(...) as client:` or call
+`client.unregister()` in a `finally` block: a client dropped without
+unregistering keeps polling the control plane until the process exits. Create
+one client per service or session and reuse it, rather than one per task.
 
 ## Tutorial
 
