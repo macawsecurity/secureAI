@@ -20,9 +20,6 @@ import logging
 
 from macaw_adapters.mcp import SecureMCPProxy
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "utility"))
-from databricks_verifier import DatabricksSQLVerifier
-
 logging.basicConfig(level=logging.INFO, stream=sys.stderr)
 
 DATABRICKS_TOKEN   = os.environ["DATABRICKS_TOKEN"]
@@ -33,6 +30,5 @@ proxy = SecureMCPProxy(
     upstream_url=DATABRICKS_MCP_URL,
     upstream_auth={"type": "bearer", "token": DATABRICKS_TOKEN},
 )
-proxy.macaw_client.agent.verification_pipeline.add_verifier(DatabricksSQLVerifier(), priority=20)
 
 proxy.run()

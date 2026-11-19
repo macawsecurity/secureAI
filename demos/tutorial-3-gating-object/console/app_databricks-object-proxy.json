@@ -1,0 +1,37 @@
+{
+  "policy_id": "app:databricks-object-proxy",
+  "version": "3.1.0",
+  "scope": "global",
+  "description": "Databricks SQL MCP for XYZ Fincorp: each SQL call loads the object policy of every table it names",
+  "resources": [
+    "tool:databricks-object-proxy/execute_sql",
+    "tool:databricks-object-proxy/execute_sql_read_only",
+    "tool:databricks-object-proxy/poll_sql_result"
+  ],
+  "extractors": {
+    "sql_facts": {
+      "field": "params.query"
+    }
+  },
+  "attestations": [
+    "databricks:{derived.sql_facts.table_list}"
+  ],
+  "constraints": {
+    "parameters": {
+      "tool:databricks-object-proxy/execute_sql": {
+        "query": {
+          "type": "string",
+          "min_length": 1,
+          "max_length": 5000
+        }
+      },
+      "tool:databricks-object-proxy/execute_sql_read_only": {
+        "query": {
+          "type": "string",
+          "min_length": 1,
+          "max_length": 5000
+        }
+      }
+    }
+  }
+}

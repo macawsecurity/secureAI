@@ -1,0 +1,41 @@
+{
+  "policy_id": "databricks:workspace/xyz_fincorp/employees",
+  "version": "3.1.0",
+  "scope": "global",
+  "extends": "databricks:schema/workspace/xyz_fincorp",
+  "description": "employees: SELECT and UPDATE only; bonus changes above 10,000 or unreadable need an admin",
+  "resources": [
+    "tool:databricks-object-proxy/**"
+  ],
+  "constraints": {
+    "tool:databricks-object-proxy/execute_sql": {
+      "attestations": [
+        "comp_change_approved::{ derived.sql_facts.values.bonus > 10000 }",
+        "unclear_value::{ derived.sql_facts.resolution.bonus == 'unresolved' }"
+      ]
+    },
+    "attestations": {
+      "comp_change_approved": {
+        "approval_criteria": "role:admin",
+        "description": "Comp change above $10,000: an admin's just-in-time sign-off",
+        "one_time": true,
+        "time_to_live": 300,
+        "timeout": 180
+      },
+      "unclear_value": {
+        "approval_criteria": "role:admin",
+        "description": "Comp change with an unreadable value (expression or sub-query): admin review",
+        "one_time": true,
+        "time_to_live": 300,
+        "timeout": 180
+      }
+    },
+    "denied_parameters": {
+      "tool:databricks-object-proxy/execute_sql": {
+        "query": [
+          "{derived.sql_facts.stmt_type == 'insert'}"
+        ]
+      }
+    }
+  }
+}

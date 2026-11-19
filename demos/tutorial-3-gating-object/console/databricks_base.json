@@ -1,0 +1,37 @@
+{
+  "policy_id": "databricks:base",
+  "version": "3.1.0",
+  "scope": "global",
+  "description": "Any table without its own policy (and a query naming none): SELECT only, with an admin's approval",
+  "resources": [
+    "tool:databricks-object-proxy/**"
+  ],
+  "constraints": {
+    "tool:databricks-object-proxy/execute_sql": {
+      "attestations": [
+        "admin_approval_required"
+      ]
+    },
+    "tool:databricks-object-proxy/execute_sql_read_only": {
+      "attestations": [
+        "admin_approval_required"
+      ]
+    },
+    "attestations": {
+      "admin_approval_required": {
+        "approval_criteria": "role:admin",
+        "description": "Table without its own policy: an admin's sign-off",
+        "one_time": true,
+        "time_to_live": 300,
+        "timeout": 180
+      }
+    },
+    "denied_parameters": {
+      "tool:databricks-object-proxy/execute_sql": {
+        "query": [
+          "{derived.sql_facts.stmt_type != 'select'}"
+        ]
+      }
+    }
+  }
+}

@@ -1,8 +1,8 @@
 # Tutorial 3: Object-Based Access Control
 
 An object policy attaches rules to a data object, dataset, table etc. This tutorial attaches a set of
-rules to Databricks tables. An **object policy** on a table sets which statements can run on it; a
-**content verifier** reads which tables each query touches.
+rules to Databricks tables. An **object policy** on a table sets which statements can run on it; the
+**`sql_facts` extractor** reads which tables each query names, and MACAW loads the policy of each one.
 
 ## Why This Matters
 
@@ -15,8 +15,9 @@ rules to Databricks tables. An **object policy** on a table sets which statement
 
 ## Overview
 
-The app policy carries the reference `databricks:{params.table}`. MACAW's verifier stamps every table the
-query names as `catalog/schema/table`, and MACAW resolves the reference per table:
+The app policy carries one reference, `databricks:{derived.sql_facts.table_list}`. The `sql_facts`
+extractor reads the query and lists every table it names as `catalog/schema/table`, and MACAW resolves the
+reference once per table:
 
 - **Policy exists** → it extends the schema policy `databricks:schema/workspace/xyz_fincorp` and can only
   narrow it.
@@ -32,16 +33,17 @@ query names as `catalog/schema/table`, and MACAW resolves the reference per tabl
 
 ```
 tutorial-3-gating-object/
-├── script.py                    # SecureMCPProxy over the Databricks SQL MCP, with MACAW's verifiers
-├── Policies/
-│   ├── app_databricks.json      # app:databricks-object-proxy
-│   ├── base.json                # databricks:base
-│   ├── schema_xyz_fincorp.json  # databricks:schema/workspace/xyz_fincorp
-│   ├── employees.json           # databricks:workspace/xyz_fincorp/employees
-│   └── hr_salaries.json         # databricks:workspace/xyz_fincorp/hr_salaries
+├── script.py                          # SecureMCPProxy over the Databricks SQL MCP
+├── console/                           # upload this folder in the console (Bulk upload)
+│   ├── sql_facts.py                   # the extractor: statement type, tables, values written
+│   ├── sql_facts.samples.json         # its samples (the console runs them on upload)
+│   ├── app_databricks-object-proxy.json   # app:databricks-object-proxy
+│   ├── databricks_base.json           # databricks:base
+│   ├── schema_xyz_fincorp.json        # databricks:schema/workspace/xyz_fincorp
+│   ├── employees.json                 # databricks:workspace/xyz_fincorp/employees
+│   └── hr_salaries.json               # databricks:workspace/xyz_fincorp/hr_salaries
 ├── utility/
-│   ├── databricks_verifier.py   # DatabricksTableVerifier + DatabricksSQLVerifier
-│   └── setup.sql                # demo tables and rows, run in Databricks
+│   └── setup.sql                      # demo tables and rows, run in Databricks
 └── README.md
 ```
 
@@ -65,7 +67,6 @@ python3.12 -m venv .venv
 source .venv/bin/activate
 cd "$MACAW_HOME"
 pip install macaw_client-*.whl "./secureAI[all]"
-pip install sqlglot==30.20.0
 ```
 
 ### 3. Platform Setup
@@ -92,23 +93,25 @@ export DATABRICKS_TOKEN="<your token>"
 
 ### 5. Load Policies
 
-Import the policies from `Policies/` into your MACAW workspace via the Console: Policies → Add Policy →
-Code Editor → paste JSON → Validate → Save. Load them in this order, because the table policies extend the
-schema policy.
+In the console: Policies → Functions → **Bulk upload**, and choose the `console/` folder. It loads the
+`sql_facts` extractor (its samples must pass) and the five policies:
 
-| # | File | Policy id |
-|---|---|---|
-| 1 | `Policies/app_databricks.json` | `app:databricks-object-proxy` |
-| 2 | `Policies/base.json` | `databricks:base` |
-| 3 | `Policies/schema_xyz_fincorp.json` | `databricks:schema/workspace/xyz_fincorp` |
-| 4 | `Policies/employees.json` | `databricks:workspace/xyz_fincorp/employees` |
-| 5 | `Policies/hr_salaries.json` | `databricks:workspace/xyz_fincorp/hr_salaries` |
+| File | Policy id |
+|---|---|
+| `console/app_databricks-object-proxy.json` | `app:databricks-object-proxy` |
+| `console/databricks_base.json` | `databricks:base` |
+| `console/schema_xyz_fincorp.json` | `databricks:schema/workspace/xyz_fincorp` |
+| `console/employees.json` | `databricks:workspace/xyz_fincorp/employees` |
+| `console/hr_salaries.json` | `databricks:workspace/xyz_fincorp/hr_salaries` |
+
+References built from extractor facts need a control plane from 2026-11-17 or later (SDK `9e412f4`); an
+older console rejects the app policy with "malformed placeholder".
 
 #### Policy Hierarchy
 
 ```
 app:databricks-object-proxy
-    every SQL call  attests  databricks:{params.table}
+    every SQL call  attests  databricks:{derived.sql_facts.table_list}
                                          │
              ┌───────────────────────────┴──────────────────┐
     table policy exists                              no such policy
@@ -122,7 +125,7 @@ policy of its own goes to `databricks:base`, not to the schema policy.
 
 ### 6. Register the Proxy
 
-`script.py` fronts the Databricks SQL MCP with a `SecureMCPProxy` and adds MACAW's verifiers. Register it
+`script.py` fronts the Databricks SQL MCP with a `SecureMCPProxy`. Register it
 in Claude Code as a stdio MCP server:
 
 ```bash
@@ -143,43 +146,29 @@ Then ask Claude Code to run each query in [Expected Output](#expected-output). W
 approval, approve or deny it from the Console. Once approved, the query runs. The decision and the
 reason for every call are in the Console under Logs.
 
-## Custom Verifiers
+## The Extractor
 
-Custom verifiers run inside the verification pipeline before the policy decision and stamp what they
-find as parameters, so MAPL can gate on them.
+`console/sql_facts.py` is a console function: MACAW runs it on each call, inside the proxy, before the
+policy decision. It reads the SQL and returns facts the policies read as `derived.sql_facts.<fact>`.
+Nothing in `script.py` has to change.
 
-`utility/databricks_verifier.py`: DatabricksTableVerifier and DatabricksSQLVerifier
-
-```python
-proxy.macaw_client.agent.verification_pipeline.add_verifier(DatabricksTableVerifier(), priority=10)
-proxy.macaw_client.agent.verification_pipeline.add_verifier(DatabricksSQLVerifier(), priority=20)
-```
-
-MACAW's table verifier (DatabricksTableVerifier) runs on both SQL tools. MACAW's bonus verifier
-(DatabricksSQLVerifier) is the one from Tutorial 2. It runs on `execute_sql` and reads the bonus value.
-
-| Parameter | Example | Set by |
-|-----------|---------|--------|
-| `table` | `"workspace/xyz_fincorp/employees"` | MACAW's table verifier: the table the query names, a list when it names several |
-| `stmt_type` | `select`, `update`, `insert`, `delete` | MACAW's table verifier, from the parsed statement |
-| `bonus_resolution`, `bonus` | `resolved`, `15000` | MACAW's bonus verifier (Tutorial 2) |
-
-```
-SELECT * FROM workspace.xyz_fincorp.employees  ->  table="workspace/xyz_fincorp/employees", stmt_type="select"
-... employees e JOIN hr_salaries h ...         ->  table=["workspace/xyz_fincorp/employees", "workspace/xyz_fincorp/hr_salaries"]
-```
+| Fact | Example | Used by |
+|------|---------|---------|
+| `table_list` | `["workspace/xyz_fincorp/employees", "workspace/xyz_fincorp/hr_salaries"]` | the app policy's reference: one object policy per table |
+| `stmt_type` | `select`, `update`, `insert`, `delete` | the schema, base and employees rules |
+| `tables` | `",workspace/xyz_fincorp/hr_salaries,"` | the hr_salaries rule |
+| `values`, `resolution` | `{"bonus": 15000}`, `{"bonus": "resolved"}` | the bonus rules from Tutorial 2 |
 
 | What it does | Why |
 |--------------|-----|
-| Stamps every table in a JOIN, subquery or MERGE | each table's policy is checked, and all must pass |
-| Always sets `table`, replacing any value the caller sent | the caller cannot pick which policy applies |
+| Lists every table in a JOIN, sub-query or MERGE | each table's policy loads, and all must pass |
 | Reads the statement type from the parsed SQL | `Delete from` is a delete, in any case |
-| A query that names no table gets `unknown` | it goes to `databricks:base` |
-| Denies SHOW, and two statements sent in one call | it cannot tell which tables they touch |
+| A query that names no table gets `["unknown"]` | it falls back to `databricks:base` |
+| Refuses SHOW, and two statements in one call | it cannot tell which tables they touch |
 
 ## What the Tutorial Shows
 
-1. **Object resolution**: MACAW resolves `databricks:{params.table}` to the policy of each table a query names
+1. **Object resolution**: MACAW resolves `databricks:{derived.sql_facts.table_list}` to the policy of each table a query names
 2. **Inheritance**: a table policy extends its schema policy and can only narrow it
 3. **Fallback**: a table with no policy resolves to `databricks:base` and waits for an admin
 4. **Intent, carried over**: the bonus rules from Tutorial 2 now live in the `employees` policy

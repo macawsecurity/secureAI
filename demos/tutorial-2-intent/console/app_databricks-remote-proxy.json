@@ -1,27 +1,37 @@
 {
   "policy_id": "app:databricks-remote-proxy",
-  "version": "0.3.11",
+  "version": "1.0.0",
   "scope": "global",
+  "description": "Databricks SQL MCP for XYZ Fincorp: sql_facts reads what each query writes; large or unreadable bonuses wait for an admin",
   "resources": [
     "tool:databricks-remote-proxy/execute_sql_read_only",
     "tool:databricks-remote-proxy/execute_sql",
     "tool:databricks-remote-proxy/poll_sql_result"
   ],
+  "extractors": {
+    "sql_facts": {
+      "field": "params.query"
+    }
+  },
+  "attestations": [
+    "comp_change_approved::{ derived.sql_facts.values.bonus > 10000 }",
+    "unclear_value::{ derived.sql_facts.resolution.bonus == 'unresolved' }"
+  ],
   "constraints": {
     "attestations": {
       "comp_change_approved": {
         "approval_criteria": "role:admin",
-        "description": "Comp change above $10,000 -- requires an ADMIN's just-in-time sign-off",
+        "description": "Comp change above $10,000: an admin's just-in-time sign-off",
         "one_time": true,
         "time_to_live": 300,
-        "timeout": 300
+        "timeout": 180
       },
       "unclear_value": {
         "approval_criteria": "role:admin",
-        "description": "Comp change with an unresolvable value (expression/subquery) -- ADMIN review",
+        "description": "Comp change with an unreadable value (expression or sub-query): admin review",
         "one_time": true,
         "time_to_live": 300,
-        "timeout": 300
+        "timeout": 180
       }
     },
     "denied_parameters": {
@@ -56,10 +66,5 @@
         }
       }
     }
-  },
-  "attestations": [
-    "comp_change_approved::{ params.bonus_resolution == 'resolved' AND params.bonus > 10000 }",
-    "unclear_value::{ params.bonus_resolution == 'unresolved' }"
-  ],
-  "description": "Databricks Managed MCP for XYZ fincorp ."
+  }
 }

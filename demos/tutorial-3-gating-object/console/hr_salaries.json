@@ -1,0 +1,7 @@
+{
+  "policy_id": "databricks:workspace/xyz_fincorp/hr_salaries",
+  "version": "3.1.0",
+  "scope": "global",
+  "description": "hr_salaries: every query that names it is refused",
+  "resources": []
+}

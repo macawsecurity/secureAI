@@ -1,0 +1,236 @@
+[
+  {
+    "value": "SELECT * FROM workspace.xyz_fincorp.employees",
+    "expect": {
+      "stmt_type": "select",
+      "tables": ",workspace/xyz_fincorp/employees,",
+      "table_list": [
+        "workspace/xyz_fincorp/employees"
+      ],
+      "table_count": 1,
+      "resolution": {},
+      "values": {}
+    }
+  },
+  {
+    "value": "UPDATE workspace.xyz_fincorp.employees SET bonus = 8000 WHERE id = 1",
+    "expect": {
+      "stmt_type": "update",
+      "tables": ",workspace/xyz_fincorp/employees,",
+      "table_list": [
+        "workspace/xyz_fincorp/employees"
+      ],
+      "table_count": 1,
+      "resolution": {
+        "bonus": "resolved"
+      },
+      "values": {
+        "bonus": 8000
+      }
+    }
+  },
+  {
+    "value": "UPDATE workspace.xyz_fincorp.employees SET bonus = 15000 WHERE id = 1",
+    "expect": {
+      "stmt_type": "update",
+      "tables": ",workspace/xyz_fincorp/employees,",
+      "table_list": [
+        "workspace/xyz_fincorp/employees"
+      ],
+      "table_count": 1,
+      "resolution": {
+        "bonus": "resolved"
+      },
+      "values": {
+        "bonus": 15000
+      }
+    }
+  },
+  {
+    "value": "UPDATE workspace.xyz_fincorp.employees SET bonus = bonus + 20000 WHERE id = 1",
+    "expect": {
+      "stmt_type": "update",
+      "tables": ",workspace/xyz_fincorp/employees,",
+      "table_list": [
+        "workspace/xyz_fincorp/employees"
+      ],
+      "table_count": 1,
+      "resolution": {
+        "bonus": "unresolved"
+      },
+      "values": {}
+    }
+  },
+  {
+    "value": "MERGE INTO workspace.xyz_fincorp.employees t USING (SELECT 1 AS id) s ON t.id = s.id WHEN MATCHED THEN UPDATE SET bonus = 50000",
+    "expect": {
+      "stmt_type": "merge",
+      "tables": ",workspace/xyz_fincorp/employees,",
+      "table_list": [
+        "workspace/xyz_fincorp/employees"
+      ],
+      "table_count": 1,
+      "resolution": {
+        "bonus": "resolved"
+      },
+      "values": {
+        "bonus": 50000
+      }
+    }
+  },
+  {
+    "value": "INSERT INTO workspace.xyz_fincorp.employees (id, name) VALUES (5, 'Lee Park')",
+    "expect": {
+      "stmt_type": "insert",
+      "tables": ",workspace/xyz_fincorp/employees,",
+      "table_list": [
+        "workspace/xyz_fincorp/employees"
+      ],
+      "table_count": 1,
+      "resolution": {
+        "id": "resolved",
+        "name": "unresolved"
+      },
+      "values": {
+        "id": 5
+      }
+    }
+  },
+  {
+    "value": "INSERT INTO workspace.xyz_fincorp.employees (id, bonus) VALUES (6, 12000), (7, 3000)",
+    "expect": {
+      "stmt_type": "insert",
+      "tables": ",workspace/xyz_fincorp/employees,",
+      "table_list": [
+        "workspace/xyz_fincorp/employees"
+      ],
+      "table_count": 1,
+      "resolution": {
+        "id": "resolved",
+        "bonus": "resolved"
+      },
+      "values": {
+        "id": 7,
+        "bonus": 12000
+      }
+    }
+  },
+  {
+    "value": "SELECT * FROM workspace.xyz_fincorp.hr_salaries",
+    "expect": {
+      "stmt_type": "select",
+      "tables": ",workspace/xyz_fincorp/hr_salaries,",
+      "table_list": [
+        "workspace/xyz_fincorp/hr_salaries"
+      ],
+      "table_count": 1,
+      "resolution": {},
+      "values": {}
+    }
+  },
+  {
+    "value": "SELECT e.name FROM workspace.xyz_fincorp.employees e JOIN workspace.xyz_fincorp.hr_salaries h ON e.id = h.id",
+    "expect": {
+      "stmt_type": "select",
+      "tables": ",workspace/xyz_fincorp/employees,workspace/xyz_fincorp/hr_salaries,",
+      "table_list": [
+        "workspace/xyz_fincorp/employees",
+        "workspace/xyz_fincorp/hr_salaries"
+      ],
+      "table_count": 2,
+      "resolution": {},
+      "values": {}
+    }
+  },
+  {
+    "value": "select * from `WORKSPACE`.`XYZ_FINCORP`.`HR_SALARIES` -- caps and backticks",
+    "expect": {
+      "stmt_type": "select",
+      "tables": ",workspace/xyz_fincorp/hr_salaries,",
+      "table_list": [
+        "workspace/xyz_fincorp/hr_salaries"
+      ],
+      "table_count": 1,
+      "resolution": {},
+      "values": {}
+    }
+  },
+  {
+    "value": "SELECT 'from workspace.xyz_fincorp.hr_salaries' AS note FROM workspace.xyz_fincorp.employees",
+    "expect": {
+      "stmt_type": "select",
+      "tables": ",workspace/xyz_fincorp/employees,",
+      "table_list": [
+        "workspace/xyz_fincorp/employees"
+      ],
+      "table_count": 1,
+      "resolution": {},
+      "values": {}
+    }
+  },
+  {
+    "value": "WITH x AS (SELECT * FROM workspace.xyz_fincorp.hr_salaries) SELECT * FROM x",
+    "expect": {
+      "stmt_type": "select",
+      "tables": ",workspace/xyz_fincorp/hr_salaries,",
+      "table_list": [
+        "workspace/xyz_fincorp/hr_salaries"
+      ],
+      "table_count": 1,
+      "resolution": {},
+      "values": {}
+    }
+  },
+  {
+    "value": "DELETE FROM workspace.xyz_fincorp.employees WHERE id = 4",
+    "expect": {
+      "stmt_type": "delete",
+      "tables": ",workspace/xyz_fincorp/employees,",
+      "table_list": [
+        "workspace/xyz_fincorp/employees"
+      ],
+      "table_count": 1,
+      "resolution": {},
+      "values": {}
+    }
+  },
+  {
+    "value": "DROP TABLE workspace.xyz_fincorp.employees",
+    "expect": {
+      "stmt_type": "drop",
+      "tables": ",workspace/xyz_fincorp/employees,",
+      "table_list": [
+        "workspace/xyz_fincorp/employees"
+      ],
+      "table_count": 1,
+      "resolution": {},
+      "values": {}
+    }
+  },
+  {
+    "value": "SELECT 1",
+    "expect": {
+      "stmt_type": "select",
+      "tables": ",unknown,",
+      "table_list": [
+        "unknown"
+      ],
+      "table_count": 0,
+      "resolution": {},
+      "values": {}
+    }
+  },
+  {
+    "value": "SELECT * FROM samples.nyctaxi.trips LIMIT 5",
+    "expect": {
+      "stmt_type": "select",
+      "tables": ",samples/nyctaxi/trips,",
+      "table_list": [
+        "samples/nyctaxi/trips"
+      ],
+      "table_count": 1,
+      "resolution": {},
+      "values": {}
+    }
+  }
+]

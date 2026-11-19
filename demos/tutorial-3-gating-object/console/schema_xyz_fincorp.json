@@ -1,0 +1,18 @@
+{
+  "policy_id": "databricks:schema/workspace/xyz_fincorp",
+  "version": "3.1.0",
+  "scope": "global",
+  "description": "Schema workspace.xyz_fincorp: SELECT, INSERT, UPDATE; no DELETE or DROP",
+  "resources": [
+    "tool:databricks-object-proxy/**"
+  ],
+  "constraints": {
+    "denied_parameters": {
+      "tool:databricks-object-proxy/execute_sql": {
+        "query": [
+          "{NOT derived.sql_facts.stmt_type IN ('select', 'insert', 'update')}"
+        ]
+      }
+    }
+  }
+}

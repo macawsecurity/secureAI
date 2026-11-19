@@ -9,7 +9,7 @@ components are replaceable modularly.
 
 | Problem | How MACAW handles it |
 |---------|----------------------|
-| A table grant allows a change or it does not. Anyone allowed to update `bonus` can set it to any amount. | MACAW's verifier parses the SQL and stamps the bonus value; the policy decides on that value. |
+| A table grant allows a change or it does not. Anyone allowed to update `bonus` can set it to any amount. | MACAW's `sql_facts` extractor reads the bonus value from the SQL; the policy decides on that value. |
 | A large bonus change needs a person's sign-off, not a plain allow or deny. | A bonus above 10,000 waits for an admin to approve it in the Console. |
 | Anyone can slip in `bonus = bonus + 20000`; the final amount is never in the query. | MACAW cannot read the final number, so it marks the change unclear and holds it for an admin. |
 | Some actions should never come from an agent. | DELETE, DROP and any query naming `hr_salaries` are blocked before they reach Databricks. |
@@ -29,12 +29,13 @@ components are replaceable modularly.
 
 ```
 tutorial-2-intent/
-├── script.py                    # SecureMCPProxy over the Databricks SQL MCP, with the verifier
-├── Policies/
-│   └── app_databricks.json      # app:databricks-remote-proxy
+├── script.py                          # SecureMCPProxy over the Databricks SQL MCP
+├── console/                           # upload this folder in the console (Bulk upload)
+│   ├── sql_facts.py                   # the extractor: statement type, tables, values written
+│   ├── sql_facts.samples.json         # its samples (the console runs them on upload)
+│   └── app_databricks-remote-proxy.json   # app:databricks-remote-proxy
 ├── utility/
-│   ├── databricks_verifier.py   # DatabricksSQLVerifier
-│   └── setup.sql                # demo tables and rows, run in Databricks
+│   └── setup.sql                      # demo tables and rows, run in Databricks
 └── README.md
 ```
 
@@ -58,7 +59,6 @@ python3.12 -m venv .venv
 source .venv/bin/activate
 cd "$MACAW_HOME"
 pip install macaw_client-*.whl "./secureAI[all]"
-pip install sqlglot==30.20.0
 ```
 
 ### 3. Platform Setup
@@ -85,12 +85,14 @@ export DATABRICKS_TOKEN="<your token>"
 
 ### 5. Load Policies
 
-Import the policy from `Policies/` into your MACAW workspace via the Console: Policies → Add Policy →
-Code Editor → paste JSON → Validate → Save.
+In the console: Policies → Functions → **Bulk upload**, and choose the `console/` folder. It loads the
+`sql_facts` extractor (its samples must pass) and the policy:
 
-| # | File | Policy id |
-|---|---|---|
-| 1 | `Policies/app_databricks.json` | `app:databricks-remote-proxy` |
+| File | Policy id |
+|---|---|
+| `console/app_databricks-remote-proxy.json` | `app:databricks-remote-proxy` |
+
+Console extractors need MACAW 0.9.20 or newer.
 
 #### What the policy guards
 
@@ -101,12 +103,12 @@ Code Editor → paste JSON → Validate → Save.
 | `comp_change_approved` | a bonus above 10,000 waits for an admin |
 | `unclear_value` | a bonus update whose value cannot be read waits for an admin |
 
-Both attestations are `one_time` with a `timeout` of 300: one approval clears one call, and the call
-waits up to 5 minutes for it. Both need `role:admin`; in this tutorial that is you, the tenant admin.
+Both attestations are `one_time` with a `timeout` of 180: one approval clears one call, and the call
+waits up to 3 minutes for it. Both need `role:admin`; in this tutorial that is you, the tenant admin.
 
 ### 6. Register the Proxy
 
-`script.py` fronts the Databricks SQL MCP with a `SecureMCPProxy` and adds the verifier. Register it in
+`script.py` fronts the Databricks SQL MCP with a `SecureMCPProxy`. Register it in
 Claude Code as a stdio MCP server:
 
 ```bash
@@ -126,31 +128,22 @@ Start a new Claude Code session so the server loads.
 Then ask Claude Code to run each query in [Expected Output](#expected-output). When a call waits for
 approval, approve or deny it from the Console. Once approved, the query runs.
 
-## Custom Verifier
+## The Extractor
 
-Custom verifiers run inside the verification pipeline before the policy decision and stamp what they
-find as parameters, so MAPL can gate on them.
+`console/sql_facts.py` is a console function: MACAW runs it on each call, inside the proxy, before the
+policy decision. It parses the `query` and returns facts the policy reads as `derived.sql_facts.<fact>`.
+Nothing in `script.py` has to change.
 
-`utility/databricks_verifier.py`: DatabricksSQLVerifier
+For every column an UPDATE, MERGE or INSERT writes, it reports:
 
-```python
-proxy.macaw_client.agent.verification_pipeline.add_verifier(DatabricksSQLVerifier(), priority=20)
-```
-
-Its scope is `*databricks*execute_sql`, so it runs on the write tool only. The read-only tool has no
-writes to read.
-
-It parses the `query` with sqlglot, pulls out the `column = value` writes in an UPDATE, MERGE or
-INSERT, and stamps two parameters per column:
-
-| Parameter | Values | When it is set |
-|-----------|--------|----------------|
-| `<col>_resolution` | resolved / unresolved | set for every column it finds. Resolved means the value is a plain whole number |
-| `<col>` | the number | set only when resolved, removed otherwise |
+| Fact | Values | When it is set |
+|------|--------|----------------|
+| `resolution.<col>` | resolved / unresolved | for every column written. Resolved means the value is a plain whole number |
+| `values.<col>` | the number | only when resolved |
 
 ```
-UPDATE t SET bonus = 15000          ->  bonus_resolution="resolved",   bonus=15000
-UPDATE t SET bonus = bonus + 20000  ->  bonus_resolution="unresolved", bonus removed
+UPDATE t SET bonus = 15000          ->  resolution.bonus = "resolved",   values.bonus = 15000
+UPDATE t SET bonus = bonus + 20000  ->  resolution.bonus = "unresolved", no values.bonus
 ```
 
 | What it does | Why |
