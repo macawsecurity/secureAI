@@ -19,7 +19,6 @@ import os
 import sys
 import subprocess
 import time
-import signal
 from datetime import datetime
 from pathlib import Path
 from dataclasses import dataclass, field
@@ -153,9 +152,8 @@ class QuickTestHarness:
                 server_proc = subprocess.Popen(
                     [str(self.python), str(test.requires_server)],
                     env=env,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
-                    preexec_fn=os.setsid,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
                 )
                 time.sleep(20)  # Wait for server to register (AWS registration latency)
 
@@ -194,14 +192,13 @@ class QuickTestHarness:
         finally:
             # Cleanup server
             if server_proc:
+                # The server is one process with no children: terminate it, the same
+                # call on every OS, and kill it if it does not stop.
+                server_proc.terminate()
                 try:
-                    os.killpg(os.getpgid(server_proc.pid), signal.SIGTERM)
                     server_proc.wait(timeout=5)
-                except Exception:
-                    try:
-                        os.killpg(os.getpgid(server_proc.pid), signal.SIGKILL)
-                    except Exception:
-                        pass
+                except subprocess.TimeoutExpired:
+                    server_proc.kill()
 
         return test
 
